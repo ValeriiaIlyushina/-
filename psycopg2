@@ -1,0 +1,138 @@
+import psycopg2
+
+def create_db(conn):
+    with conn.cursor() as cur:
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS client (
+            id SERIAL PRIMARY KEY,
+            first_name VARCHAR (50) NOT NULL,
+            last_name VARCHAR (50) NOT NULL,
+            email VARCHAR (100) UNIQUE
+         );
+         """)
+        cur.execute("""
+        CREATE TABLE IF NOT EXISTS phone (
+            id SERIAL PRIMARY KEY,
+            client_id INTEGER NOT NULL REFERENCES client(id) ON DELETE CASCADE,
+            phone VARCHAR(20) UNIQUE
+        );
+        """)
+        conn.commit()
+
+
+def add_client(conn, first_name, last_name, email, phones=None):
+    with conn.cursor() as cur:
+        cur.execute("""
+        INSERT INTO client(first_name, last_name, email)
+        VALUES (%s, %s, %s)
+        RETURNING id;
+        """,(first_name, last_name, email))
+        client_id = cur.fetchone()[0]
+
+        if phones:
+            for phone in phones:
+                cur.execute("""
+                INSERT INTO phone(client_id,phone)
+                VALUES (%s, %s);
+                """,(client_id,phone))
+        conn.commit()
+
+
+def add_phone(conn, client_id, phone):
+    with conn.cursor() as cur:
+        cur.execute("""
+        INSERT INTO phone(client_id, phone)
+        VALUES (%s, %s);
+        """,(client_id, phone))
+        conn.commit()
+
+
+def change_client(conn, client_id, first_name=None, last_name=None, email=None, phones=None):
+    with conn.cursor() as cur:
+        if first_name:
+            cur.execute("""
+            UPDATE client SET first_name=%s WHERE id=%s;
+            """, (first_name, client_id))
+        if last_name:
+            cur.execute("""
+            UPDATE client SET last_name = %s WHERE id = %s
+            """,(lust_name,client_id))
+        if email:
+            cur.execute("""
+            UPDATE client SET email=%s WHERE id=%s
+            """,(email,client_id))
+        if phones is not None:
+            cur.execute("""
+            DELETE FROM phone WHERE client_id=%s;
+            """,(client_id,))
+            for phone in phones:
+                cur.execute("""
+                INSERT INTO phone(client_id,phone)
+                VALUES(%s, %s);
+                """,(client_id,phone))
+        conn.commit()
+
+def delete_phone(conn, client_id, phone):
+    with conn.cursor() as cur:
+        cur.execute("""
+        DELETE FROM phone 
+        WHERE client_id = %s AND phone=%s;
+        """,(client_id, phone))
+    conn.commit()
+
+def delete_client(conn, client_id):
+    with conn.cursor() as cur:
+        cur.execute("""
+        DELETE FROM client
+        WHERE id=%s;
+        """,(client_id,))
+    conn.commit()
+
+def find_client(conn, first_name=None, last_name=None, email=None, phone=None):
+    with conn.cursor() as cur:
+        conditions = []
+        values =[]
+
+        if first_name:
+            conditions.append("client.first_name = %s")
+            values.append(first_name)
+
+        if last_name:
+            conditions.append("client.last_name = %s")
+            values.append(last_name)
+
+        if email:
+            conditions.append("client.email = %s")
+            values.append(email)
+
+        if phone:
+            conditions.append("phone.phone = %s")
+            values.append(phone)
+
+        where_clause = " AND ".join(conditions)
+
+        query ="""
+        SELECT client.id, client.first_name, client.last_name, client.email, phone.phone
+        FROM client
+        LEFT JOIN phone ON client.id = phone.client_id
+        """
+
+        if where_clause:
+            query += " WHERE " + where_clause
+
+        cur.execute(query,tuple(values))
+        return cur.fetchall()
+
+conn = psycopg2.connect(database="netology_db", user="postgres", password="Li275713")
+with conn.cursor() as cur:
+    create_db(conn)
+    #add_client(conn, "Valeria", "Iliushina", "valer@pikichiki")
+    #add_phone(conn, 1, "89155190175")
+    #change_client(conn, 1, "victoria")
+    #delete_phone(conn, 1, "89155190175")
+    #add_client(conn, "Valeria", "Iliushina", "valer@pikichiki")
+    #add_client(conn, "Elena", "Iliushina", "Lenka@pikichiki")
+    delete_client(conn, 1)
+    print(find_client(conn, "Elena", "Iliushina"))
+
+conn.close()
